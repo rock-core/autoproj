@@ -372,16 +372,17 @@ module Autoproj
 
         def self.setup_venv_environment(ws)
             env = ws.env
-            env.unset "PYTHONUSERBASE"
-            # With --system-site-packages, the user site would be visible too
-            env.set "PYTHONNOUSERSITE", "1"
+            # With --system-site-packages, the user site (~/.local) would be
+            # visible too. Point it to the venv instead of disabling it with
+            # PYTHONNOUSERSITE: autobuild's python packages need a working
+            # 'python -m site --user-site'.
+            env.set "PYTHONUSERBASE", venv_path(ws: ws)
             env.set "VIRTUAL_ENV", venv_path(ws: ws)
             env.add_path "PATH", File.join(venv_path(ws: ws), "bin")
         end
 
         def self.setup_user_site_environment(ws)
             env = ws.env
-            env.reset "PYTHONNOUSERSITE"
             env.reset "VIRTUAL_ENV"
             env.set "PYTHONUSERBASE", pip_home(ws: ws)
             env.add_path "PATH", File.join(pip_home(ws: ws), "bin")

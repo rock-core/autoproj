@@ -146,8 +146,8 @@ module Autoproj
                 Python.activate_python(ws: ws)
                 env = ws.env.environment
                 assert_equal [Python.venv_path(ws: ws)], env["VIRTUAL_ENV"]
-                assert_equal ["1"], env["PYTHONNOUSERSITE"]
-                assert_nil env["PYTHONUSERBASE"]
+                assert_equal [Python.venv_path(ws: ws)], env["PYTHONUSERBASE"]
+                refute env.key?("PYTHONNOUSERSITE")
                 assert_includes env["PATH"], File.join(Python.venv_path(ws: ws), "bin")
             end
 
@@ -158,7 +158,6 @@ module Autoproj
                 Python.activate_python(ws: ws)
                 env = ws.env.environment
                 refute env.key?("VIRTUAL_ENV")
-                refute env.key?("PYTHONNOUSERSITE")
                 assert_equal [Python.pip_home(ws: ws)], env["PYTHONUSERBASE"]
                 refute_includes env["PATH"], File.join(Python.venv_path(ws: ws), "bin")
             end
@@ -232,6 +231,30 @@ module Autoproj
                 assert status.success?, out
                 assert_equal File.realpath(Python.venv_path(ws: ws)),
                              File.realpath(out.strip)
+            end
+
+            it "hides the user site but keeps 'python -m site --user-site' working" do
+                skip "long test" if skip_long_tests?
+
+                cmdline = Python.venv_setup_cmdlines(ws: ws).first
+                _, status = Open3.capture2e(*cmdline)
+                skip "cannot create venvs (python3-venv missing?)" unless status.success?
+
+                env = ws.env.resolved_env
+                env["PATH"] = "#{File.dirname(shim('python'))}:#{env['PATH']}"
+                # This is what Autobuild::Python.user_site runs
+                out, status = Open3.capture2e(
+                    env.merge("PYTHONUSERBASE" => "/"), "python -m site --user-site"
+                )
+                assert status.success?, out
+
+                code = "import site, sys; print(site.getusersitepackages()); " \
+                       "print(sys.prefix)"
+                out, status = Open3.capture2e(env, shim("python"), "-c", code)
+                assert status.success?, out
+                user_site, prefix = out.split("\n")
+                assert user_site.start_with?(File.join(prefix, "lib", "python")),
+                       "user site #{user_site} is outside the venv"
             end
         end
 
