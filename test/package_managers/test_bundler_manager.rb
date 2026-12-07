@@ -77,6 +77,30 @@ module Autoproj
                 end
             end
 
+            describe "#update_env_rubylib" do
+                before do
+                    @ws = ws_create
+                    @bundler_manager = BundlerManager.new(@ws)
+                end
+
+                it "adds bundle paths that are already in the inherited RUBYLIB" do
+                    @ws.env.original_env["RUBYLIB"] = "/bundle/a"
+                    @ws.env.inherit "RUBYLIB"
+                    @bundler_manager.update_env_rubylib(["/bundle/a", "/bundle/b"], [])
+                    assert_equal ["/bundle/b", "/bundle/a"],
+                                 @ws.env.value("RUBYLIB", inheritance_mode: :ignore)
+                end
+
+                it "skips system paths and paths it already added" do
+                    @ws.env.add_path "RUBYLIB", "/bundle/a"
+                    @bundler_manager.update_env_rubylib(
+                        ["/bundle/a", "/system", "/bundle/b"], ["/system"]
+                    )
+                    assert_equal ["/bundle/b", "/bundle/a"],
+                                 @ws.env.value("RUBYLIB", inheritance_mode: :ignore)
+                end
+            end
+
             describe "#initialize_environment" do
                 before do
                     @ws = ws_create
