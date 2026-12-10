@@ -407,8 +407,8 @@ module Autoproj
                 Autobuild::Subprocess.run(
                     "autoproj", "osrepos",
                     *cmd_acquire_root, "gpg",
-                    "--no-default-keyring",
-                    "--keyserver", keyserver, "--keyring", path, "--recv-keys", id
+                    "--batch", "--yes", "--keyserver-options", "import-export,import-minimal",
+                    "--keyserver", keyserver, "--output", path, "--recv-keys", id
                 )
             end
 
