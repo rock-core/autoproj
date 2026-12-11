@@ -27,7 +27,9 @@ module Autoproj
                 end
 
                 def run_bundler_config
-                    `BUNDLE_GEMFILE=#{@ws.prefix_dir}/gems/Gemfile bundle config`.split("\n")
+                    gemfile = "#{@ws.prefix_dir}/gems/Gemfile"
+                    `BUNDLE_GEMFILE=#{gemfile} BUNDLE_LOCKFILE=#{gemfile}.lock bundle config`
+                        .split("\n")
                 end
 
                 it "adds build configurations" do
