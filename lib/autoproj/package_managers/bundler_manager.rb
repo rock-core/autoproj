@@ -253,8 +253,12 @@ module Autoproj
             # @param [Array<String>] system_rubylib the rubylib entries that are
             #   set by the underlying ruby interpreter itself
             def update_env_rubylib(bundle_rubylib, system_rubylib = discover_rubylib)
-                current = (ws.env.resolved_env["RUBYLIB"] || "")
-                          .split(File::PATH_SEPARATOR) + system_rubylib
+                # Compare against the workspace's own entries only. Including
+                # the inherited RUBYLIB would drop every bundle path that a
+                # previously sourced env script already exported, making the
+                # generated script alternate between a full and an empty RUBYLIB
+                current = (ws.env.value("RUBYLIB", inheritance_mode: :ignore) || []) +
+                          system_rubylib
                 (bundle_rubylib - current).each do |p|
                     ws.env.add_path("RUBYLIB", p)
                 end

@@ -232,6 +232,9 @@ module Autoproj
                 # The set of all packages that are currently selected by +selection+
                 all_processed_packages = Set.new
                 main_thread_imports = Array.new
+                # Packages that already went through an import in the main thread,
+                # which is the last resort for imports requiring interaction
+                main_thread_imported = Set.new
                 package_queue = selected_packages.to_a.sort_by(&:name)
 
                 failures = Array.new
@@ -320,12 +323,15 @@ module Autoproj
                             break
                         else
                             main_thread_imports.delete_if do |pkg|
+                                main_thread_imported << pkg
                                 begin
                                     if retry_count
                                         pkg.autobuild.importer.retry_count = retry_count
                                     end
                                     result = pkg.autobuild.import(
-                                        **import_options.merge(allow_interactive: true)
+                                        **import_options.merge(
+                                            allow_interactive: ws.config.interactive?
+                                        )
                                     )
                                 rescue StandardError => e
                                 end
@@ -339,7 +345,9 @@ module Autoproj
                     pkg, _time, _result, reason = completion_queue.pop
                     pending_packages.delete(pkg)
                     if reason
-                        if reason.kind_of?(Autobuild::InteractionRequired)
+                        if reason.kind_of?(Autobuild::InteractionRequired) &&
+                           ws.config.interactive? &&
+                           !main_thread_imported.include?(pkg)
                             main_thread_imports << pkg
                         elsif auto_exclude
                             manifest.add_exclusion(
