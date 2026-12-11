@@ -46,8 +46,9 @@ module Autoproj
                 describe "interactivity in #{mode} mode" do
                     it "is interactive by default" do
                         output = assert_bootstrap_is_interactive(mode: mode)
-                        assert_match(/build_option.rb:.*:in `readline': end of file reached/,
+                        assert_match(/in [`'](\w+#)?readline': end of file reached/,
                                      output)
+                        assert_match(/build_option\.rb:\d+:in /, output)
                     end
 
                     it "is not interactive if --no-interactive is given on the command line" do
