@@ -120,6 +120,7 @@ module Autoproj
             end
             describe "#install" do
                 it "does nothing if definitions are already installed" do
+                    skip "apt-key is not available" unless subject.apt_key_available?
                     repo = "deb http://br.archive.ubuntu.com/ubuntu/ xenial main restricted"
                     definitions = [
                         {
@@ -149,6 +150,7 @@ module Autoproj
                     subject.install(definitions)
                 end
                 it "installs the provided definitions" do
+                    skip "apt-key is not available" unless subject.apt_key_available?
                     repo = "deb http://packages.ros.org/ros/ubuntu xenial main"
                     definitions = [
                         {
@@ -185,6 +187,21 @@ module Autoproj
                         deb http://packages.ros.org/ros/ubuntu xenial main
                     CONTENT
                     assert_equal expected.strip, File.read(autoproj_sources).strip
+                end
+                it "raises before changing anything if anonymous keys need apt-key" do
+                    repo = "deb http://packages.ros.org/ros/ubuntu xenial main"
+                    definitions = [
+                        { "type" => "repo", "repo" => repo },
+                        { "type" => "key", "id" => "ABC", "keyserver" => "hkp://foo" }
+                    ]
+                    @subject = flexmock(subject)
+                    subject.should_receive(:apt_key_available?).and_return(false)
+                    subject.should_receive(:install_anonymous_key).never
+
+                    before = File.read(autoproj_sources)
+                    e = assert_raises(ConfigError) { subject.install(definitions) }
+                    assert_match(/keys without a 'name' require apt-key.*ABC/, e.message)
+                    assert_equal before, File.read(autoproj_sources)
                 end
                 it "uses the new key management scheme for named keys" do
                     repo = "deb http://packages.ros.org/ros/ubuntu xenial main"

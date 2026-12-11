@@ -310,6 +310,7 @@ module Autoproj
 
                 keys, repos = definitions.partition { _1["type"] == "key" }
                 named_keys = keys.to_h { [_1["name"], _1] }
+                validate_anonymous_keys_supported(keys)
 
                 updated_files = install_repos(repos, named_keys)
                 install_keys(keys)
@@ -385,6 +386,21 @@ module Autoproj
                     Autoproj.message "    id: #{key_id}, keyserver: #{keyserver}"
                     add_named_key_from_keyserver(path, key_id, keyserver)
                 end
+            end
+
+            def apt_key_available?
+                !!Autobuild.find_in_path("apt-key")
+            end
+
+            def validate_anonymous_keys_supported(keys)
+                anonymous_ids = keys.reject { _1["name"] }.map { _1["id"] }
+                return if anonymous_ids.empty? || apt_key_available?
+
+                raise ConfigError,
+                      "apt keys without a 'name' require apt-key, which is not " \
+                      "available on this system (keys: #{anonymous_ids.join(', ')}). " \
+                      "Give these keys a 'name' and reference them with 'key' " \
+                      "from their repository entries"
             end
 
             def install_anonymous_key(definition)
