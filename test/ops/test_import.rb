@@ -445,6 +445,28 @@ module Autoproj
                     ops.import_selected_packages(mock_selection(base_cmake))
                 end
 
+                it "reports InteractionRequired as a failure if the workspace is not interactive" do
+                    ws.config.interactive = false
+                    mock_vcs(base_cmake, interactive: false)
+                    flexmock(base_cmake.autobuild).should_receive(:import).once
+                                                  .with_kw_args(hsh(allow_interactive: false))
+                                                  .and_raise(Autobuild::InteractionRequired)
+                    _, failure = ops.import_selected_packages(mock_selection(base_cmake),
+                                                              keep_going: true)
+                    assert_equal 1, failure.size
+                    assert_kind_of Autobuild::InteractionRequired, failure.first
+                end
+
+                it "reports InteractionRequired as a failure if it is raised in the main thread" do
+                    mock_vcs(base_cmake, interactive: false)
+                    flexmock(base_cmake.autobuild).should_receive(:import).twice
+                                                  .and_raise(Autobuild::InteractionRequired)
+                    _, failure = ops.import_selected_packages(mock_selection(base_cmake),
+                                                              keep_going: true)
+                    assert_equal 1, failure.size
+                    assert_kind_of Autobuild::InteractionRequired, failure.first
+                end
+
                 it "terminates the import if an import failed and keep_going is false" do
                     mock_vcs(base_cmake)
                     base_types = ws_define_package :cmake, "base/types"
