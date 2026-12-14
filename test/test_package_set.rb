@@ -235,12 +235,13 @@ module Autoproj
             end
 
             it "raises InvalidYAMLFormatting for an inconsistent formatted hash" do
+                entry = Hash["test" => "with_value", "type" => "git"]
                 e = assert_raises(InvalidYAMLFormatting) do
                     package_set.normalize_vcs_list(
-                        "version_control", "/path/to/file", [Hash["test" => "with_value", "type" => "git"]]
+                        "version_control", "/path/to/file", [entry]
                     )
                 end
-                assert_equal "cannot make sense of the 1st entry in the version_control section of /path/to/file: {\"test\"=>\"with_value\", \"type\"=>\"git\"}", e.message
+                assert_equal "cannot make sense of the 1st entry in the version_control section of /path/to/file: #{entry.inspect}", e.message
             end
 
             it "raises for the shorthand for any other importer than 'none'" do

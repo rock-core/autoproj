@@ -144,6 +144,14 @@ module Autoproj
                 assert_equal [mock], ws.osdep_suffixes
             end
 
+            it "resolves 'ruby' regardless of the ruby version keyword" do
+                ws.ruby_version_keyword = "ruby99"
+                ws.setup
+                ws.os_package_resolver.load_default
+                assert_equal OSPackageResolver::IGNORE,
+                             ws.os_package_resolver.availability_of("ruby")
+            end
+
             it "loads .autoprojrc and init.rb after having injected the ruby version keyword" do
                 # This is to allow fine-tuning in the two configuration files
                 ws.should_receive(:setup_ruby_version_handling).once.globally.ordered

@@ -250,16 +250,24 @@ module Autoproj
                 Hash[
                     "RUBYOPT" => nil,
                     "GEM_HOME" => path,
+                    # Keep the default gem dirs: rubygems-server needs rdoc,
+                    # which is a bundled gem since Ruby 4.0
+                    "GEM_PATH" => nil,
                     "BUNDLE_GEMFILE" => nil,
                     "BUNDLER_SETUP" => nil
                 ],
                 Gem.ruby, Ops::Install.guess_gem_program, "server",
-                "--quiet", "--dir", path, out: :close, err: :close
+                "--quiet", "--dir", path, out: :close
             )
             loop do
                 TCPSocket.new("127.0.0.1", 8808)
                 break
             rescue Errno::ECONNREFUSED
+                if (_, status = Process.waitpid2(@gem_server_pid, Process::WNOHANG))
+                    @gem_server_pid = nil
+                    raise "gem server exited with #{status.exitstatus}"
+                end
+                sleep 0.1
             end
         end
 
