@@ -25,6 +25,21 @@ module Autoproj
             end
         end
 
+        # Version of the given python interpreter, nil if it cannot be run
+        #
+        # Cached for the lifetime of the process
+        def self.installed_python_version(python_bin)
+            cache = (@installed_python_versions ||= {})
+            return cache[python_bin] if cache.key?(python_bin)
+
+            cache[python_bin] =
+                begin
+                    get_python_version(python_bin)
+                rescue ArgumentError, RuntimeError
+                    nil
+                end
+        end
+
         def self.get_pip_version(pip_bin)
             unless File.exist?(pip_bin)
                 raise ArgumentError, "Autoproj::Python.get_pip_version executable "\
@@ -93,8 +108,10 @@ module Autoproj
             config_bin = ws.config.get("python_executable", nil)
             return unless config_bin
 
-            config_version = ws.config.get("python_version", nil)
-            config_version ||= get_python_version(config_bin)
+            # Do not rely on the stored version only: the interpreter may have
+            # been upgraded since (e.g. by an OS upgrade)
+            config_version = installed_python_version(config_bin)
+            config_version ||= ws.config.get("python_version", nil)
 
             # If a version constraint is given, ensure fulfillment
             if validate_version(config_version, version)
@@ -344,11 +361,21 @@ module Autoproj
             path = venv_path(ws: ws)
             if File.exist?(path)
                 Autoproj.message "  recreating the python venv in #{path}"
+                venv_version_changed_message(path, ws.config.get("python_version", nil))
                 FileUtils.rm_rf path
             else
                 Autoproj.message "  creating a python venv in #{path}"
             end
             true
+        end
+
+        def self.venv_version_changed_message(path, version)
+            old_version = venv_python_version(path)
+            return if !old_version || !version
+            return if old_version == version || old_version.start_with?("#{version}.")
+
+            Autoproj.message "  python version changed from #{old_version} to " \
+                             "#{version}, packages using python need to be rebuilt"
         end
 
         # Set up the environment for the python installation
@@ -394,8 +421,7 @@ module Autoproj
             bin: nil,
             version: nil)
             bin, version = resolve_python(ws: ws, bin: bin, version: version)
-            ws.config.set("python_executable", bin, true)
-            ws.config.set("python_version", version, true)
+            store_python(ws, bin, version)
 
             ws.osdep_suffixes << "python#{$1}" if version =~ /^([0-9]+)\./
 
@@ -408,6 +434,17 @@ module Autoproj
             end
             setup_environment(ws: ws, venv: venv)
             [bin, version]
+        end
+
+        # Store the resolved interpreter, warn if its version changed
+        def self.store_python(ws, bin, version)
+            previous = stored_config_value(ws, "python_version")
+            if previous && previous != version
+                Autoproj.warn "python version changed from #{previous} to " \
+                              "#{version}, packages using python need to be rebuilt"
+            end
+            ws.config.set("python_executable", bin, true)
+            ws.config.set("python_version", version, true)
         end
 
         def self.deactivate_python(ws: Autoproj.workspace)
@@ -524,9 +561,19 @@ module Autoproj
                              "python installation and need to be rebuilt"
             if enabled
                 Autoproj.message "  run 'autoproj osdeps' to create the venv"
-            elsif File.directory?(path = venv_path(ws: ws))
+            else
+                venv_disabled_message(ws)
+            end
+        end
+
+        def self.venv_disabled_message(ws)
+            if File.directory?(path = venv_path(ws: ws))
                 Autoproj.message "  #{path} is not used anymore and can be deleted"
             end
+            return unless externally_managed?(ws.config.get("python_executable"))
+
+            Autoproj.message "  python is externally managed (PEP 668), installing " \
+                             "pip packages will fail without the venv"
         end
 
         # Convert the configuration of the venv implementation in Rock's package set

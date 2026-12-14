@@ -16,6 +16,7 @@ module Autoproj
 
         after do
             Python.instance_variable_set(:@externally_managed, nil)
+            Python.instance_variable_set(:@installed_python_versions, nil)
         end
 
         def configure_python(venv: true, use_uv: false)
@@ -114,6 +115,19 @@ module Autoproj
                 assert(messages.any? { |m| m =~ /can be deleted/ })
             end
 
+            it "warns when disabling the venv of an externally managed interpreter" do
+                configure_python
+                flexmock(Python).should_receive(:externally_managed?).and_return(true)
+                flexmock(ws.config).should_receive(:get).with("USE_PYTHON_VENV")
+                                   .and_return(false)
+                flexmock(ws.config).should_receive(:get).pass_thru
+                messages = []
+                flexmock(Autoproj).should_receive(:message)
+                                  .and_return { |msg| messages << msg }
+                Python.setup_python_configuration_options(ws: ws)
+                assert(messages.any? { |m| m =~ /externally managed.*will fail/ })
+            end
+
             it "does not print the hint if the setting did not change" do
                 configure_python
                 flexmock(Autoproj).should_receive(:message).never
@@ -161,6 +175,57 @@ module Autoproj
                 assert_equal [Python.pip_home(ws: ws)], env["PYTHONUSERBASE"]
                 refute_includes env["PATH"], File.join(Python.venv_path(ws: ws), "bin")
             end
+
+            it "updates the stored version if the interpreter changed" do
+                configure_python
+                ws.config.set "python_version", "2.7", true
+                flexmock(Autoproj).should_receive(:warn)
+                                  .with(/python version changed from 2.7 to/).once
+                _, version = Python.activate_python(ws: ws)
+                assert_equal Python.get_python_version(@python_bin), version
+                assert_equal version, ws.config.get("python_version")
+            end
+        end
+
+        describe "autoproj reconfigure" do
+            before do
+                require "autoproj/cli/reconfigure"
+                %i[setup load_package_sets setup_all_package_directories
+                   finalize_package_setup].each do |m|
+                    flexmock(ws).should_receive(m)
+                end
+            end
+
+            it "asks the python options again if python was configured" do
+                configure_python
+                flexmock(ws.config).should_receive(:configure)
+                                   .with("USE_PYTHON_VENV").once.and_return(false)
+                flexmock(ws.config).should_receive(:configure).pass_thru
+                CLI::Reconfigure.new(ws).run([])
+                refute ws.config.get("USE_PYTHON_VENV")
+            end
+
+            it "does not ask about python if it was never configured" do
+                flexmock(Python).should_receive(:setup_python_configuration_options).never
+                CLI::Reconfigure.new(ws).run([])
+            end
+        end
+
+        describe "python packages" do
+            it "sets up the environment before the venv exists" do
+                configure_python
+                pkg = ws_define_package(:python, "pkg").autobuild
+                FileUtils.touch(File.join(pkg.srcdir, "setup.py"))
+                refute File.exist?(Python.venv_python(ws: ws))
+                # autobuild caches the user site it got from python
+                Autobuild::Python.instance_variable_set(:@user_site, nil)
+
+                pkg.update_environment
+                version = ws.config.get("python_version")
+                assert_equal File.join(pkg.prefix, "lib", "python#{version}",
+                                       "site-packages"),
+                             pkg.python_path
+            end
         end
 
         describe "venv lifecycle" do
@@ -188,6 +253,8 @@ module Autoproj
                 write_fake_venv("2.7.18")
                 refute Python.venv_valid?(ws: ws)
                 flexmock(Autoproj).should_receive(:message).with(/recreating/).once
+                flexmock(Autoproj).should_receive(:message)
+                                  .with(/version changed from 2.7.18 to/).once
                 assert Python.prepare_venv(ws: ws)
                 refute File.exist?(Python.venv_path(ws: ws))
             end
@@ -196,6 +263,9 @@ module Autoproj
                 write_fake_venv(ws.config.get("python_version"))
                 FileUtils.rm File.join(Python.venv_path(ws: ws), "bin", "python")
                 refute Python.venv_valid?(ws: ws)
+                flexmock(Autoproj).should_receive(:message).with(/recreating/).once
+                flexmock(Autoproj).should_receive(:message).with(/version changed/).never
+                assert Python.prepare_venv(ws: ws)
             end
 
             it "returns the commands to create a missing venv" do
