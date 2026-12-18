@@ -2,6 +2,15 @@ module Autoproj
     module Ops
         # Common logic to generate build/import/utility reports
         class PhaseReporting
+            def self.add_duration(metadata, package, phase)
+                if package.respond_to?(:phase_durations) &&
+                   (duration = package.phase_durations[phase])
+                    metadata.merge("duration_seconds" => duration)
+                else
+                    metadata
+                end
+            end
+
             def initialize(name, path, metadata_get)
                 @name = name
                 @path = path
@@ -10,7 +19,7 @@ module Autoproj
 
             def create_report(autobuild_packages)
                 info = autobuild_packages.each_with_object({}) do |p, map|
-                    map[p.name] = @metadata_get.call(p)
+                    map[p.name] = self.class.add_duration(@metadata_get.call(p), p, @name)
                 end
 
                 dump = JSON.dump(
@@ -32,7 +41,9 @@ module Autoproj
             end
 
             def report_incremental(autobuild_package)
-                new_metadata = @metadata_get.call(autobuild_package)
+                new_metadata = self.class.add_duration(
+                    @metadata_get.call(autobuild_package), autobuild_package, @name
+                )
                 prefix = @incremental_report.empty? ? "\n" : ",\n"
                 @incremental_report.concat(
                     "#{prefix}\"#{autobuild_package.name}\": #{JSON.dump(new_metadata)}"

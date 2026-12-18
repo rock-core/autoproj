@@ -183,7 +183,9 @@ module Autoproj
                         # prepare in one package IS important: prepare is the method
                         # that takes into account dependencies.
                         pkg.autobuild.importer.retry_count = retry_count if retry_count
-                        pkg.autobuild.import(**import_options)
+                        measure_import(pkg.autobuild) do
+                            pkg.autobuild.import(**import_options)
+                        end
                     end
 
                 import_future.on_resolution! do |time, result, reason|
@@ -324,9 +326,11 @@ module Autoproj
                                     if retry_count
                                         pkg.autobuild.importer.retry_count = retry_count
                                     end
-                                    result = pkg.autobuild.import(
-                                        **import_options.merge(allow_interactive: true)
-                                    )
+                                    result = measure_import(pkg.autobuild) do
+                                        pkg.autobuild.import(
+                                            **import_options.merge(allow_interactive: true)
+                                        )
+                                    end
                                 rescue StandardError => e
                                 end
                                 completion_queue << [pkg,
@@ -527,16 +531,25 @@ module Autoproj
                 end
             end
 
+            def measure_import(package, &block)
+                if package.respond_to?(:measure_phase)
+                    package.measure_phase("import", &block)
+                else
+                    yield
+                end
+            end
+
             def create_report(package_list)
                 FileUtils.mkdir_p File.dirname(@report_path)
 
                 packages = package_list.each_with_object({}) do |pkg_name, h|
                     pkg = @ws.manifest.find_autobuild_package(pkg_name)
 
-                    h[pkg.name] = {
+                    metadata = {
                         invoked: !!pkg.import_invoked?,
                         success: !!pkg.imported?
                     }
+                    h[pkg.name] = PhaseReporting.add_duration(metadata, pkg, "import")
                 end
 
                 report = JSON.pretty_generate(

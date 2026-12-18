@@ -200,6 +200,14 @@ module Autoproj
                                  }, json)
                 end
 
+                it "includes the elapsed import duration" do
+                    skip "Autobuild does not provide phase durations" unless
+                        @pkg1object.respond_to?(:phase_durations)
+                    @pkg1object.phase_durations["import"] = 1.25
+                    @ops.create_report(["pkg1"])
+                    assert_equal 1.25, read_report["import_report"]["packages"]["pkg1"]["duration_seconds"]
+                end
+
                 it "works with just one failed package" do
                     @ops.create_report(["pkg2"])
                     json = read_report
@@ -424,6 +432,10 @@ module Autoproj
                                  .once.globally.ordered
 
                     ops.import_selected_packages(mock_selection(non_interactive, base_cmake))
+                    if base_cmake.autobuild.respond_to?(:phase_durations)
+                        assert_operator non_interactive.autobuild.phase_durations.fetch("import"), :>=, 0
+                        assert_operator base_cmake.autobuild.phase_durations.fetch("import"), :>=, 0
+                    end
                 end
 
                 it "retries importers that raise InteractionRequired in the non-interactive section within the interactive one" do
@@ -457,6 +469,9 @@ module Autoproj
                                                      keep_going: false, parallel: 1)
                     assert_equal 1, failure.size
                     assert_kind_of error_t, failure.first
+                    if base_cmake.autobuild.respond_to?(:phase_durations)
+                        assert_operator base_cmake.autobuild.phase_durations.fetch("import"), :>=, 0
+                    end
                 end
 
                 it "does attempt to import the other packages if an import failed and keep_going is true" do

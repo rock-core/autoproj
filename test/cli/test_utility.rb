@@ -120,6 +120,9 @@ module Autoproj
                     assert_same true, one["invoked"]
                     assert_same true, one["success"]
                     assert_same false, one["installed"]
+                    if @one.autobuild.respond_to?(:phase_durations)
+                        assert_operator one.fetch("duration_seconds"), :>=, 0
+                    end
                 end
             end
 
