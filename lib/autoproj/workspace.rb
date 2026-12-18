@@ -392,6 +392,19 @@ module Autoproj
             end
             setup_os_package_installer
             install_ruby_shims unless read_only
+            setup_python unless read_only
+        end
+
+        # Apply the python configuration (shims, environment, venv options) if
+        # python has been used in this workspace
+        #
+        # Unset or not yet validated options (e.g. after {Configuration#reconfigure!})
+        # are asked. Workspaces that never used python are left alone: python
+        # gets configured when a package or osdep needs it.
+        def setup_python
+            return unless config.has_value_for?("USE_PYTHON")
+
+            Autoproj::Python.setup_python_configuration_options(ws: self)
         end
 
         def install_ruby_shims
@@ -738,8 +751,10 @@ module Autoproj
         #
         # This must be done before before we run any dependency-sensitive
         # operation (e.g. import)
-        def finalize_package_setup
+        def finalize_package_setup(read_only: false)
             set_as_main_workspace
+            # Again, as 'reconfigure' resets the configuration after #setup
+            setup_python unless read_only
             # Now call the blocks that the user defined in the autobuild files. We do it
             # now so that the various package directories are properly setup
             manifest.each_package_definition do |pkg|

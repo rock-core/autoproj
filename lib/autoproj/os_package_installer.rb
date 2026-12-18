@@ -398,7 +398,7 @@ So, what do you want ? (all, none or a comma-separated list of: os gem pip)
         def resolve_managers_dependencies(partitioned_packages)
             partitioned_packages.clone.each do |manager, packages|
                 # Skip if the manager is not being used
-                next if packages&.empty?
+                next if packages&.empty? && !manager.call_while_empty?
 
                 manager_dependencies = os_package_resolver.resolve_os_packages(manager.os_dependencies)
                 manager_dependencies = resolve_package_managers_in_mapping(manager_dependencies)

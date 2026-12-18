@@ -100,6 +100,14 @@ module Autoproj
                 assert_equal Hash[os_manager => Set["os:pkg0"]],
                              os_package_installer.resolve_and_partition_osdep_packages(["pkg0"])
             end
+            it "adds the os dependencies of managers called while empty" do
+                ws_define_osdep_entries({ "dependency" => Hash["os" => "dependency_pkg"] })
+
+                os_indep_manager.should_receive(call_while_empty?: true)
+                os_indep_manager.should_receive(:os_dependencies).and_return(["dependency"])
+                assert_equal Hash[os_manager => Set["dependency_pkg"], os_indep_manager => Set[]],
+                             os_package_installer.resolve_and_partition_osdep_packages([])
+            end
         end
         describe "#install" do
             it "installs the resolved packages" do

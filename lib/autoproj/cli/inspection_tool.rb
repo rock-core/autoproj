@@ -41,7 +41,7 @@ module Autoproj
                     # Call resolve_user_selection once to auto-add packages, so
                     # that they're available to e.g. overrides.rb
                     resolve_user_selection(packages)
-                    ws.finalize_package_setup
+                    ws.finalize_package_setup(read_only: read_only)
                     source_packages, osdep_packages, resolved_selection =
                         resolve_selection(packages, recursive: recursive, non_imported_packages: non_imported_packages, auto_exclude: auto_exclude)
                     ws.finalize_setup(read_only: read_only)
