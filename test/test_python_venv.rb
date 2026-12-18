@@ -187,27 +187,41 @@ module Autoproj
             end
         end
 
-        describe "autoproj reconfigure" do
-            before do
-                require "autoproj/cli/reconfigure"
-                %i[setup load_package_sets setup_all_package_directories
-                   finalize_package_setup].each do |m|
-                    flexmock(ws).should_receive(m)
-                end
+        describe "Workspace#setup_python" do
+            it "does nothing if python was never configured" do
+                flexmock(Python).should_receive(:setup_python_configuration_options).never
+                ws.setup_python
             end
 
-            it "asks the python options again if python was configured" do
+            it "applies hand-edited options" do
+                configure_python(venv: false)
+                ws.setup_python
+                ws.config.set "USE_PYTHON_VENV", true, true
+                ws.setup_python
+                assert_match(/#{Regexp.quote(Python.venv_python(ws: ws))}/,
+                             File.read(shim("python")))
+            end
+
+            it "asks the python options again after a reconfigure" do
                 configure_python
+                ws.config.reconfigure!
                 flexmock(ws.config).should_receive(:configure)
                                    .with("USE_PYTHON_VENV").once.and_return(false)
                 flexmock(ws.config).should_receive(:configure).pass_thru
-                CLI::Reconfigure.new(ws).run([])
+                ws.setup_python
                 refute ws.config.get("USE_PYTHON_VENV")
             end
 
-            it "does not ask about python if it was never configured" do
-                flexmock(Python).should_receive(:setup_python_configuration_options).never
-                CLI::Reconfigure.new(ws).run([])
+            it "is called by #setup and #finalize_package_setup" do
+                flexmock(ws).should_receive(:setup_python).twice
+                ws.setup
+                ws.finalize_package_setup
+            end
+
+            it "is not called in read-only mode" do
+                flexmock(ws).should_receive(:setup_python).never
+                ws.setup(read_only: true)
+                ws.finalize_package_setup(read_only: true)
             end
         end
 
