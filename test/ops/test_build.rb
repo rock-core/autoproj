@@ -58,6 +58,18 @@ module Autoproj
                 )
             end
 
+            it "includes measured duration in incremental and final reports" do
+                skip "Autobuild does not provide phase durations" unless
+                    @packages[0].autobuild.respond_to?(:phase_durations)
+                @packages[0].autobuild.phase_durations["build"] = 2.5
+                @reporting.should_receive(:report_incremental)
+                          .with(->(p) { p.name == "pkg0" }).once.pass_thru do
+                    assert_equal 2.5, current_report["build_report"]["packages"]["pkg0"]["duration_seconds"]
+                end
+                @build.build_packages(%w[pkg0])
+                assert_equal 2.5, current_report["build_report"]["packages"]["pkg0"]["duration_seconds"]
+            end
+
             def current_report
                 data = File.read(@ws.build_report_path)
                 JSON.parse(data)
